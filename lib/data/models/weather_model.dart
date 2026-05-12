@@ -15,6 +15,10 @@ class WeatherModel extends WeatherEntity {
     required super.weatherId,
     required super.tempMax,
     required super.tempMin,
+    required super.feelsLike,
+    required super.uvIndex,
+    required super.aqi,
+    required super.rainProbability,
     super.hourly,
     super.daily,
   });
@@ -23,6 +27,7 @@ class WeatherModel extends WeatherEntity {
     final current = json['current'];
     final hourly = json['hourly'];
     final daily = json['daily'];
+    final aqiCurrent = json['aqi_current'];
 
     // Map Open-Meteo WMO weather codes to standard condition strings
     String mapWmoToCondition(int code) {
@@ -85,6 +90,10 @@ class WeatherModel extends WeatherEntity {
       weatherId: current['weather_code'],
       tempMax: (daily['temperature_2m_max'][0] as num).toDouble(),
       tempMin: (daily['temperature_2m_min'][0] as num).toDouble(),
+      feelsLike: (current['apparent_temperature'] as num).toDouble(),
+      uvIndex: (daily['uv_index_max'][0] as num).toDouble(),
+      aqi: (aqiCurrent['european_aqi'] as num).toInt(),
+      rainProbability: (hourly['precipitation_probability'][0] as num).toInt(),
       hourly: hourlyData,
       daily: dailyData,
     );

@@ -14,6 +14,10 @@ class WeatherEntity extends Equatable {
   final int weatherId;
   final double tempMax;
   final double tempMin;
+  final double feelsLike;
+  final double uvIndex;
+  final int aqi;
+  final int rainProbability;
   final List<HourlyForecast> hourly;
   final List<DailyForecast> daily;
 
@@ -31,6 +35,10 @@ class WeatherEntity extends Equatable {
     required this.weatherId,
     required this.tempMax,
     required this.tempMin,
+    required this.feelsLike,
+    required this.uvIndex,
+    required this.aqi,
+    required this.rainProbability,
     this.hourly = const [],
     this.daily = const [],
   });
@@ -50,6 +58,10 @@ class WeatherEntity extends Equatable {
         weatherId,
         tempMax,
         tempMin,
+        feelsLike,
+        uvIndex,
+        aqi,
+        rainProbability,
         hourly,
         daily,
       ];

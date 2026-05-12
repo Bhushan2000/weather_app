@@ -3,6 +3,7 @@ import 'dart:ui';
 import 'package:weather_app/domain/entities/weather_entity.dart';
 import 'package:weather_app/presentation/widgets/weather_painters.dart';
 import 'package:intl/intl.dart';
+import 'package:weather_app/utils/weather_icons.dart';
 
 class GlassmorphicContainer extends StatelessWidget {
   final Widget child;
@@ -139,11 +140,7 @@ class HourlyTemperatureCard extends StatelessWidget {
                                   fontWeight: isNow ? FontWeight.bold : FontWeight.normal,
                                 ),
                               ),
-                              Icon(
-                                getWeatherIcon(forecast.condition, forecast.temp, isForecastDay),
-                                color: isDay ? Colors.black87 : Colors.white,
-                                size: 20,
-                              ),
+                              WeatherIcons.getWeatherIcon(forecast.condition, forecast.temp, isForecastDay, size: 20),
                               const Spacer(), // Space reserved for the graph
                               Text(
                                 "${forecast.temp.round()}°",
@@ -267,11 +264,7 @@ class WeeklyTemperatureCard extends StatelessWidget {
                         ),
                       ),
                     ),
-                    Icon(
-                      getWeatherIcon(forecast.condition, forecast.maxTemp, true),
-                      color: isDay ? Colors.black87 : Colors.white,
-                      size: 24,
-                    ),
+                    WeatherIcons.getWeatherIcon(forecast.condition, forecast.maxTemp, true, size: 24),
                     const SizedBox(width: 20),
                     Text(
                       "${forecast.minTemp.round()}°",
@@ -411,7 +404,7 @@ class CelestialScheduleCard extends StatelessWidget {
             ),
             const SizedBox(height: 30),
             SizedBox(
-              height: 60,
+              height: 80,
               width: double.infinity,
               child: CustomPaint(
                 painter: CelestialPathPainter(
@@ -546,17 +539,4 @@ class WeatherWideCard extends StatelessWidget {
   }
 }
 
-IconData getWeatherIcon(String condition, double temp, bool isDay) {
-  final cond = condition.toLowerCase();
-  
-  if (temp > 35) return Icons.whatshot; // Temperature based override
-  if (temp < 0) return Icons.ac_unit; // Temperature based override
-  
-  if (cond.contains('thunderstorm') || cond.contains('lightning')) return Icons.bolt;
-  if (cond.contains('rain') || cond.contains('drizzle')) return Icons.umbrella;
-  if (cond.contains('snow')) return Icons.ac_unit;
-  if (cond.contains('cloud')) return Icons.cloud;
-  if (cond.contains('clear')) return isDay ? Icons.wb_sunny : Icons.nightlight_round;
-  
-  return isDay ? Icons.wb_sunny_outlined : Icons.nightlight_round_outlined;
-}
+

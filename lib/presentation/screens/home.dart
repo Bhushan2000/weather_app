@@ -13,6 +13,8 @@ import 'package:weather_app/presentation/widgets/weather_particles.dart';
 import 'package:weather_app/presentation/widgets/weather_painters.dart';
 import 'package:weather_app/presentation/widgets/weather_cards.dart';
 import 'package:weather_app/presentation/widgets/weather_animations.dart';
+import 'package:weather_app/presentation/widgets/weather_loading_animation.dart';
+import 'package:weather_app/utils/weather_icons.dart';
 
 class Home extends StatefulWidget {
   const Home({super.key});
@@ -34,6 +36,9 @@ class _HomeState extends State<Home> with TickerProviderStateMixin {
   late AnimationController _windFanController;
   late AnimationController _pressureController;
   late AnimationController _visibilityController;
+  late AnimationController _uvIndexController;
+  late AnimationController _aqiController;
+  late AnimationController _rainProbController;
 
   bool _isDay = true;
   bool _isRainy = false;
@@ -148,6 +153,21 @@ class _HomeState extends State<Home> with TickerProviderStateMixin {
       vsync: this,
       duration: const Duration(seconds: 3),
     )..repeat();
+
+    _uvIndexController = AnimationController(
+      vsync: this,
+      duration: const Duration(seconds: 2),
+    )..repeat();
+
+    _aqiController = AnimationController(
+      vsync: this,
+      duration: const Duration(seconds: 3),
+    )..repeat();
+
+    _rainProbController = AnimationController(
+      vsync: this,
+      duration: const Duration(seconds: 2),
+    )..repeat();
   }
 
   Future<void> _onRefresh() async {
@@ -209,6 +229,9 @@ class _HomeState extends State<Home> with TickerProviderStateMixin {
     _windFanController.dispose();
     _pressureController.dispose();
     _visibilityController.dispose();
+    _uvIndexController.dispose();
+    _aqiController.dispose();
+    _rainProbController.dispose();
     _lightningTimer?.cancel();
     super.dispose();
   }
@@ -226,21 +249,43 @@ class _HomeState extends State<Home> with TickerProviderStateMixin {
         },
         builder: (context, state) {
           if (state is WeatherLoading) {
-            return const Center(child: CircularProgressIndicator());
+            return const WeatherLoadingAnimation();
           }
 
           if (state is WeatherError) {
-            return Center(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Text(state.message, style: const TextStyle(color: Colors.white)),
-                  const SizedBox(height: 10),
-                  ElevatedButton(
-                    onPressed: _getLocationAndFetchWeather,
-                    child: const Text("Retry"),
-                  ),
-                ],
+            return Container(
+              width: double.infinity,
+              height: double.infinity,
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [Colors.blue.shade900, Colors.blue.shade400],
+                ),
+              ),
+              child: Center(
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    const Icon(Icons.error_outline, size: 80, color: Colors.white70),
+                    const SizedBox(height: 20),
+                    Text(
+                      state.message, 
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w500),
+                    ),
+                    const SizedBox(height: 30),
+                    ElevatedButton(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: Colors.white,
+                        foregroundColor: Colors.blue.shade900,
+                        padding: const EdgeInsets.symmetric(horizontal: 40, vertical: 15),
+                      ),
+                      onPressed: _getLocationAndFetchWeather,
+                      child: const Text("RETRY", style: TextStyle(fontWeight: FontWeight.bold)),
+                    ),
+                  ],
+                ),
               ),
             );
           }
@@ -426,11 +471,7 @@ class _HomeState extends State<Home> with TickerProviderStateMixin {
                                   Row(
                                     mainAxisSize: MainAxisSize.min,
                                     children: [
-                                      Icon(
-                                        _getIconForCondition(weather.condition),
-                                        color: _getWeatherColor(),
-                                        size: 28,
-                                      ),
+                                      WeatherIcons.getWeatherIcon(weather.condition, weather.temperature, _isDay, size: 28),
                                       const SizedBox(width: 10),
                                       Text(
                                         weather.condition.toUpperCase(),
@@ -448,6 +489,14 @@ class _HomeState extends State<Home> with TickerProviderStateMixin {
                                     style: TextStyle(
                                       fontSize: 16,
                                       fontWeight: FontWeight.bold,
+                                      color: _isDay ? Colors.black54 : Colors.white60,
+                                    ),
+                                  ),
+                                  Text(
+                                    "Feels like ${weather.feelsLike.round()}°",
+                                    style: TextStyle(
+                                      fontSize: 16,
+                                      fontWeight: FontWeight.w500,
                                       color: _isDay ? Colors.black54 : Colors.white60,
                                     ),
                                   ),
@@ -559,6 +608,57 @@ class _HomeState extends State<Home> with TickerProviderStateMixin {
                                     ),
                                   ),
                                 ),
+                                WeatherDetailCard(
+                                  icon: Icons.wb_sunny_outlined,
+                                  value: "${weather.uvIndex.toStringAsFixed(1)}",
+                                  label: "UV Index",
+                                  isDay: _isDay,
+                                  animatedGraphic: AnimatedBuilder(
+                                    animation: _uvIndexController,
+                                    builder: (context, child) => CustomPaint(
+                                      painter: UvIndexPainter(
+                                        animationValue: _uvIndexController.value,
+                                        uvIndex: weather.uvIndex,
+                                        isDay: _isDay,
+                                      ),
+                                      size: const Size(40, 40),
+                                    ),
+                                  ),
+                                ),
+                                WeatherDetailCard(
+                                  icon: Icons.air_outlined,
+                                  value: "${weather.aqi}",
+                                  label: "Air Quality",
+                                  isDay: _isDay,
+                                  animatedGraphic: AnimatedBuilder(
+                                    animation: _aqiController,
+                                    builder: (context, child) => CustomPaint(
+                                      painter: AqiPainter(
+                                        animationValue: _aqiController.value,
+                                        aqi: weather.aqi,
+                                        isDay: _isDay,
+                                      ),
+                                      size: const Size(40, 40),
+                                    ),
+                                  ),
+                                ),
+                                WeatherDetailCard(
+                                  icon: Icons.umbrella_outlined,
+                                  value: "${weather.rainProbability}%",
+                                  label: "Precipitation",
+                                  isDay: _isDay,
+                                  animatedGraphic: AnimatedBuilder(
+                                    animation: _rainProbController,
+                                    builder: (context, child) => CustomPaint(
+                                      painter: RainProbPainter(
+                                        animationValue: _rainProbController.value,
+                                        probability: weather.rainProbability.toDouble(),
+                                        isDay: _isDay,
+                                      ),
+                                      size: const Size(40, 40),
+                                    ),
+                                  ),
+                                ),
                               ],
                             ),
 
@@ -577,7 +677,7 @@ class _HomeState extends State<Home> with TickerProviderStateMixin {
             );
           }
 
-          return const Center(child: Text("Start by fetching weather"));
+          return const WeatherLoadingAnimation();
         },
       ),
     );
@@ -611,16 +711,7 @@ class _HomeState extends State<Home> with TickerProviderStateMixin {
     return _isDay ? Colors.orange.shade800 : Colors.blue.shade200;
   }
 
-  IconData _getIconForCondition(String condition) {
-    switch (condition.toLowerCase()) {
-      case 'clouds': return Icons.cloud_outlined;
-      case 'rain': return Icons.umbrella_outlined;
-      case 'thunderstorm': return Icons.thunderstorm_outlined;
-      case 'snow': return Icons.ac_unit_outlined;
-      case 'clear': return Icons.wb_sunny_outlined;
-      default: return Icons.wb_sunny_outlined;
-    }
-  }
+
 
   List<Widget> _buildStars(Size size) {
     return _stars.map((star) {

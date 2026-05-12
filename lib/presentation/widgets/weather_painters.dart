@@ -12,41 +12,98 @@ class CelestialPathPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..color = color.withOpacity(0.3)
+    final rect = Rect.fromLTWH(0, 0, size.width, size.height);
+    
+    // 1. Draw Horizon Line with small glow
+    final horizonPaint = Paint()
+      ..color = color.withOpacity(0.15)
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 2;
+      ..strokeWidth = 1.5;
+    canvas.drawLine(Offset(-10, size.height), Offset(size.width + 10, size.height), horizonPaint);
 
+    // 2. Define the path (Arc)
     final path = Path();
     path.moveTo(0, size.height);
-    path.quadraticBezierTo(size.width / 2, -size.height * 0.8, size.width, size.height);
+    path.quadraticBezierTo(size.width / 2, -size.height * 0.9, size.width, size.height);
 
-    for (PathMetric metric in path.computeMetrics()) {
-      double distance = 0.0;
-      bool draw = true;
-      while (distance < metric.length) {
-        double length = 5.0;
-        if (draw) {
-          canvas.drawPath(metric.extractPath(distance, distance + length), paint);
-        }
-        distance += length + 5.0;
-        draw = !draw;
-      }
-    }
+    // 3. Draw soft atmospheric glow along the entire path
+    final glowPaint = Paint()
+      ..shader = LinearGradient(
+        begin: Alignment.bottomCenter,
+        end: Alignment.topCenter,
+        colors: [
+          color.withOpacity(0.0),
+          color.withOpacity(0.1),
+        ],
+      ).createShader(rect)
+      ..style = PaintingStyle.fill;
+    
+    // Create a closed path for the "sky dome" fill
+    final domePath = Path.from(path);
+    domePath.lineTo(size.width, size.height);
+    domePath.lineTo(0, size.height);
+    domePath.close();
+    canvas.drawPath(domePath, glowPaint);
 
+    // 4. Draw the main path line (soft & elegant)
+    final pathPaint = Paint()
+      ..shader = LinearGradient(
+        colors: [
+          color.withOpacity(0.1),
+          color.withOpacity(0.5),
+          color.withOpacity(0.1),
+        ],
+      ).createShader(rect)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.5;
+    canvas.drawPath(path, pathPaint);
+
+    // 5. Calculate Sun/Moon Position
     double t = progress.clamp(0.0, 1.0);
     double x = math.pow(1 - t, 2) * 0 + 2 * (1 - t) * t * (size.width / 2) + math.pow(t, 2) * size.width;
-    double y = math.pow(1 - t, 2) * size.height + 2 * (1 - t) * t * (-size.height * 0.8) + math.pow(t, 2) * size.height;
+    double y = math.pow(1 - t, 2) * size.height + 2 * (1 - t) * t * (-size.height * 0.9) * 1.0 + math.pow(t, 2) * size.height;
 
-    final celestialPainter = RealisticCelestialPainter(isSun: isSun, glowIntensity: 0.8);
+    // 6. Draw "trail" for realistic progress tracking
+    final trailPath = Path();
+    trailPath.moveTo(0, size.height);
+    for (double i = 0.0; i <= t; i += 0.02) {
+      double tx = math.pow(1 - i, 2) * 0 + 2 * (1 - i) * i * (size.width / 2) + math.pow(i, 2) * size.width;
+      double ty = math.pow(1 - i, 2) * size.height + 2 * (1 - i) * i * (-size.height * 0.9) + math.pow(i, 2) * size.height;
+      trailPath.lineTo(tx, ty);
+    }
+    
+    final trailPaint = Paint()
+      ..shader = LinearGradient(
+        colors: [color.withOpacity(0.2), color.withOpacity(0.8)],
+      ).createShader(Rect.fromLTRB(0, 0, x, size.height))
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 3
+      ..strokeCap = StrokeCap.round;
+    canvas.drawPath(trailPath, trailPaint);
+
+    // 7. Draw Rise/Set Marker Dots
+    final markerPaint = Paint()..color = color.withOpacity(0.6)..style = PaintingStyle.fill;
+    canvas.drawCircle(Offset(0, size.height), 3, markerPaint);
+    canvas.drawCircle(Offset(size.width, size.height), 3, markerPaint);
+
+    // 8. Draw the celestial body with a subtle outer glow
+    canvas.drawCircle(
+      Offset(x, y), 
+      15, 
+      Paint()
+        ..color = color.withOpacity(0.1)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 8)
+    );
+    
+    final celestialPainter = RealisticCelestialPainter(isSun: isSun, glowIntensity: 0.9);
     canvas.save();
-    canvas.translate(x - 15, y - 15);
-    celestialPainter.paint(canvas, const Size(30, 30));
+    canvas.translate(x - 12, y - 12);
+    celestialPainter.paint(canvas, const Size(24, 24));
     canvas.restore();
   }
 
   @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => true;
+  bool shouldRepaint(covariant CelestialPathPainter oldDelegate) => true;
 }
 
 class RealisticCelestialPainter extends CustomPainter {
@@ -368,6 +425,135 @@ class VisibilityPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant VisibilityPainter oldDelegate) => true;
+}
+
+class UvIndexPainter extends CustomPainter {
+  final double animationValue;
+  final double uvIndex;
+  final bool isDay;
+
+  UvIndexPainter({required this.animationValue, required this.uvIndex, required this.isDay});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = Offset(size.width / 2, size.height / 2);
+    final radius = size.width / 2;
+    final paint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 3
+      ..strokeCap = StrokeCap.round;
+
+    // Background arc
+    paint.color = (isDay ? Colors.black12 : Colors.white10);
+    canvas.drawArc(
+      Rect.fromCircle(center: center, radius: radius - 5),
+      math.pi * 0.8,
+      math.pi * 1.4,
+      false,
+      paint,
+    );
+
+    // Progress arc
+    final progress = (uvIndex / 12).clamp(0.0, 1.0);
+    paint.shader = SweepGradient(
+      startAngle: math.pi * 0.8,
+      endAngle: math.pi * 2.2,
+      colors: [Colors.green, Colors.yellow, Colors.orange, Colors.red, Colors.purple],
+    ).createShader(Rect.fromCircle(center: center, radius: radius - 5));
+
+    canvas.drawArc(
+      Rect.fromCircle(center: center, radius: radius - 5),
+      math.pi * 0.8,
+      math.pi * 1.4 * progress * animationValue,
+      false,
+      paint,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant UvIndexPainter oldDelegate) => true;
+}
+
+class AqiPainter extends CustomPainter {
+  final double animationValue;
+  final int aqi;
+  final bool isDay;
+
+  AqiPainter({required this.animationValue, required this.aqi, required this.isDay});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = Offset(size.width / 2, size.height / 2);
+    final radius = size.width / 2;
+    final paint = Paint()
+      ..style = PaintingStyle.fill;
+
+    // Pulse effect
+    double pulse = 1.0 + math.sin(animationValue * 2 * math.pi) * 0.1;
+    
+    Color aqiColor;
+    if (aqi <= 20) aqiColor = Colors.green;
+    else if (aqi <= 40) aqiColor = Colors.lightGreen;
+    else if (aqi <= 60) aqiColor = Colors.yellow;
+    else if (aqi <= 80) aqiColor = Colors.orange;
+    else if (aqi <= 100) aqiColor = Colors.red;
+    else aqiColor = Colors.purple;
+
+    canvas.drawCircle(
+      center,
+      radius * 0.6 * pulse,
+      paint..color = aqiColor.withOpacity(0.3),
+    );
+    
+    canvas.drawCircle(
+      center,
+      radius * 0.4,
+      paint..color = aqiColor,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant AqiPainter oldDelegate) => true;
+}
+
+class RainProbPainter extends CustomPainter {
+  final double animationValue;
+  final double probability;
+  final bool isDay;
+
+  RainProbPainter({required this.animationValue, required this.probability, required this.isDay});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = Offset(size.width / 2, size.height / 2);
+    final radius = size.width / 2;
+    final paint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2;
+
+    final color = isDay ? Colors.blue : Colors.blue.shade200;
+
+    // Rings
+    for (int i = 0; i < 3; i++) {
+      double ringProgress = (animationValue + i / 3.0) % 1.0;
+      canvas.drawCircle(
+        center,
+        radius * ringProgress,
+        paint..color = color.withOpacity((1 - ringProgress) * 0.5),
+      );
+    }
+
+    // Main drop
+    final dropPath = Path();
+    dropPath.moveTo(center.dx, center.dy - radius * 0.3);
+    dropPath.quadraticBezierTo(center.dx + radius * 0.3, center.dy + radius * 0.1, center.dx, center.dy + radius * 0.4);
+    dropPath.quadraticBezierTo(center.dx - radius * 0.3, center.dy + radius * 0.1, center.dx, center.dy - radius * 0.3);
+    canvas.drawPath(dropPath, paint..style = PaintingStyle.fill..color = color.withOpacity(probability / 100));
+    canvas.drawPath(dropPath, paint..style = PaintingStyle.stroke..color = color..strokeWidth = 1);
+  }
+
+  @override
+  bool shouldRepaint(covariant RainProbPainter oldDelegate) => true;
 }
 
 class HourlyTemperaturePainter extends CustomPainter {
