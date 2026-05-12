@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:weather_app/presentation/screens/home.dart';
+import 'package:weather_app/utils/connectivity_wrapper.dart';
 import 'injection_container.dart' as di;
 import 'presentation/bloc/weather_bloc.dart';
 
@@ -25,6 +26,9 @@ class MyApp extends StatelessWidget {
           useMaterial3: true,
           colorScheme: ColorScheme.fromSeed(seedColor: Colors.blue),
         ),
+        builder: (context, child) {
+          return ConnectivityWrapper(child: child!);
+        },
         home: const Home(),
       ),
     );
