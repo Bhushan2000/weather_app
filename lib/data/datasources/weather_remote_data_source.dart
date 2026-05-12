@@ -7,26 +7,28 @@ abstract class WeatherRemoteDataSource {
 
 class WeatherRemoteDataSourceImpl implements WeatherRemoteDataSource {
   final Dio dio;
-  final String apiKey = "3875643289fe8faa66886bc189fec2c2";
 
   WeatherRemoteDataSourceImpl({required this.dio});
 
   @override
   Future<WeatherModel> getWeather(double lat, double lon) async {
+    // Open-Meteo is a free API that does not require an API key.
     final response = await dio.get(
-      "https://api.openweathermap.org/data/2.5/weather",
+      "https://api.open-meteo.com/v1/forecast",
       queryParameters: {
-        'lat': lat,
-        'lon': lon,
-        'appid': apiKey,
-        'units': 'metric',
+        'latitude': lat,
+        'longitude': lon,
+        'current': 'temperature_2m,relative_humidity_2m,weather_code,pressure_msl,wind_speed_10m,visibility',
+        'hourly': 'temperature_2m,weather_code',
+        'daily': 'weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset',
+        'timezone': 'auto',
       },
     );
 
     if (response.statusCode == 200) {
       return WeatherModel.fromJson(response.data);
     } else {
-      throw Exception();
+      throw Exception('Failed to load weather data');
     }
   }
 }

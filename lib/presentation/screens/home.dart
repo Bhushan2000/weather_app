@@ -1,15 +1,18 @@
 import 'package:flutter/material.dart';
 import 'dart:math' as math;
 import 'dart:async';
-import 'dart:ui';
 import 'package:geolocator/geolocator.dart';
+import 'package:geocoding/geocoding.dart';
 import 'package:intl/intl.dart';
-
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:weather_app/domain/entities/weather_entity.dart';
 import 'package:weather_app/presentation/bloc/weather_bloc.dart';
 import 'package:weather_app/presentation/bloc/weather_event.dart';
 import 'package:weather_app/presentation/bloc/weather_state.dart';
+import 'package:weather_app/presentation/widgets/weather_particles.dart';
+import 'package:weather_app/presentation/widgets/weather_painters.dart';
+import 'package:weather_app/presentation/widgets/weather_cards.dart';
+import 'package:weather_app/presentation/widgets/weather_animations.dart';
 
 class Home extends StatefulWidget {
   const Home({super.key});
@@ -25,14 +28,22 @@ class _HomeState extends State<Home> with TickerProviderStateMixin {
   late AnimationController _rainController;
   late AnimationController _lightningController;
   late AnimationController _particleController;
+  
+  // Detail animations
+  late AnimationController _humidityController;
+  late AnimationController _windFanController;
+  late AnimationController _pressureController;
+  late AnimationController _visibilityController;
 
   bool _isDay = true;
   bool _isRainy = false;
   bool _isThunderstorm = false;
+  double _currentWindSpeed = 2.0;
+  String _currentAddress = "Loading...";
 
-  final List<_WindParticle> _particles = List.generate(100, (index) => _WindParticle());
+  final List<WindParticle> _particles = List.generate(200, (index) => WindParticle());
   final List<Offset> _stars = List.generate(40, (index) => Offset(math.Random().nextDouble(), math.Random().nextDouble()));
-  final List<_RainParticle> _rainParticles = List.generate(150, (index) => _RainParticle());
+  final List<RainParticle> _rainParticles = List.generate(150, (index) => RainParticle());
   
   Timer? _lightningTimer;
   String _lastUpdated = "";
@@ -55,8 +66,34 @@ class _HomeState extends State<Home> with TickerProviderStateMixin {
       desiredAccuracy: LocationAccuracy.low,
     );
 
+    _getAddressFromLatLng(position.latitude, position.longitude);
+
     if (mounted) {
       context.read<WeatherBloc>().add(GetWeatherEvent(position.latitude, position.longitude));
+    }
+  }
+
+  Future<void> _getAddressFromLatLng(double lat, double lng) async {
+    try {
+      List<Placemark> placemarks = await placemarkFromCoordinates(lat, lng);
+      if (placemarks.isNotEmpty) {
+        Placemark place = placemarks[0];
+        if (mounted) {
+          setState(() {
+            // Using subLocality to get area/neighborhood (e.g., Subhash Nagar)
+            String subLocality = place.subLocality ?? "";
+            String locality = place.locality ?? "";
+            
+            if (subLocality.isNotEmpty) {
+              _currentAddress = "$subLocality, $locality";
+            } else {
+              _currentAddress = locality;
+            }
+          });
+        }
+      }
+    } catch (e) {
+      debugPrint("Geocoding error: $e");
     }
   }
 
@@ -91,6 +128,26 @@ class _HomeState extends State<Home> with TickerProviderStateMixin {
       vsync: this,
       duration: const Duration(seconds: 2),
     )..repeat();
+
+    _humidityController = AnimationController(
+      vsync: this,
+      duration: const Duration(seconds: 2),
+    )..repeat();
+
+    _windFanController = AnimationController(
+      vsync: this,
+      duration: const Duration(seconds: 2),
+    )..repeat();
+
+    _pressureController = AnimationController(
+      vsync: this,
+      duration: const Duration(seconds: 2),
+    )..repeat();
+
+    _visibilityController = AnimationController(
+      vsync: this,
+      duration: const Duration(seconds: 3),
+    )..repeat();
   }
 
   Future<void> _onRefresh() async {
@@ -99,9 +156,15 @@ class _HomeState extends State<Home> with TickerProviderStateMixin {
 
   void _updateWeatherState(WeatherEntity weather) {
     setState(() {
+      // Fallback to API's cityName if geocoding failed or is still loading
+      if (_currentAddress == "Loading...") {
+        _currentAddress = weather.cityName;
+      }
+
       int id = weather.weatherId;
       _isRainy = (id >= 500 && id < 600) || (id >= 300 && id < 400);
       _isThunderstorm = (id >= 200 && id < 300);
+      _currentWindSpeed = weather.windSpeed;
 
       int now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
       int sunrise = weather.sunrise.millisecondsSinceEpoch ~/ 1000;
@@ -142,6 +205,10 @@ class _HomeState extends State<Home> with TickerProviderStateMixin {
     _rainController.dispose();
     _lightningController.dispose();
     _particleController.dispose();
+    _humidityController.dispose();
+    _windFanController.dispose();
+    _pressureController.dispose();
+    _visibilityController.dispose();
     _lightningTimer?.cancel();
     super.dispose();
   }
@@ -231,8 +298,8 @@ class _HomeState extends State<Home> with TickerProviderStateMixin {
                   ),
 
                   // 3. Floating Clouds
-                  _buildCloud(top: 140, size: 90, opacity: _isRainy ? 0.9 : 0.7),
-                  _buildCloud(top: 160, size: 120, opacity: _isRainy ? 0.8 : 0.4),
+                  FloatingCloud(top: 140, size: 90, opacity: _isRainy ? 0.9 : 0.7, isRainy: _isRainy, animation: _cloudController),
+                  FloatingCloud(top: 160, size: 120, opacity: _isRainy ? 0.8 : 0.4, isRainy: _isRainy, animation: _cloudController),
 
                   // 4. Blowing Wind Particles
                   Positioned.fill(
@@ -244,6 +311,7 @@ class _HomeState extends State<Home> with TickerProviderStateMixin {
                             progress: _particleController.value,
                             particles: _particles,
                             isDay: _isDay,
+                            windSpeed: _currentWindSpeed,
                           ),
                         );
                       },
@@ -278,6 +346,7 @@ class _HomeState extends State<Home> with TickerProviderStateMixin {
                                   windValue: _windController.value,
                                   isDay: _isDay,
                                   isRainy: _isRainy,
+                                  windSpeed: _currentWindSpeed,
                                 ),
                               );
                             },
@@ -322,9 +391,9 @@ class _HomeState extends State<Home> with TickerProviderStateMixin {
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
                                   Text(
-                                    weather.cityName,
+                                    _currentAddress,
                                     style: TextStyle(
-                                      fontSize: 42,
+                                      fontSize: 32,
                                       fontWeight: FontWeight.w900,
                                       color: _isDay ? Colors.black87 : Colors.white,
                                       shadows: [
@@ -354,72 +423,149 @@ class _HomeState extends State<Home> with TickerProviderStateMixin {
                                       color: _isDay ? Colors.black87 : Colors.white,
                                     ),
                                   ),
-                                  Text(
-                                    weather.condition.toUpperCase(),
-                                    style: TextStyle(
-                                      fontSize: 22,
-                                      letterSpacing: 4,
-                                      fontWeight: FontWeight.bold,
-                                      color: _getWeatherColor(),
-                                    ),
+                                  Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(
+                                        _getIconForCondition(weather.condition),
+                                        color: _getWeatherColor(),
+                                        size: 28,
+                                      ),
+                                      const SizedBox(width: 10),
+                                      Text(
+                                        weather.condition.toUpperCase(),
+                                        style: TextStyle(
+                                          fontSize: 22,
+                                          letterSpacing: 4,
+                                          fontWeight: FontWeight.bold,
+                                          color: _getWeatherColor(),
+                                        ),
+                                      ),
+                                    ],
                                   ),
                                   Text(
-                                    "H: ${weather.tempMax.round()}° L: ${weather.tempMin.round()}°",
+                                    "↑ ${weather.tempMax.round()}° / ↓ ${weather.tempMin.round()}°",
                                     style: TextStyle(
                                       fontSize: 16,
+                                      fontWeight: FontWeight.bold,
                                       color: _isDay ? Colors.black54 : Colors.white60,
                                     ),
                                   ),
                                 ],
                               ),
                             ),
-                            
+
                             const SizedBox(height: 40),
 
-                            // Sun Schedule Card
-                            _buildCelestialCard(
+                            // 1. Hourly Forecast Card (Glassmorphic)
+                            HourlyTemperatureCard(hourly: weather.hourly, isDay: _isDay),
+
+                            const SizedBox(height: 15),
+
+                            // 2. Sun Schedule Card
+                            CelestialScheduleCard(
                               title: "Sun Schedule",
                               rise: DateFormat('hh:mm a').format(weather.sunrise),
                               set: DateFormat('hh:mm a').format(weather.sunset),
                               isSun: true,
                               color: Colors.orange,
                               progress: _calculateSunProgress(weather),
+                              isDay: _isDay,
                             ),
 
                             const SizedBox(height: 15),
 
-                            // Moon Schedule Card
-                            _buildCelestialCard(
-                              title: "Moon Schedule",
-                              rise: "---",
-                              set: "---",
-                              isSun: false,
-                              color: Colors.blue.shade200,
-                              progress: 0.5, // Mocked
+                            // 3. Weekly Forecast Card (Glassmorphic)
+                            WeeklyTemperatureCard(
+                              daily: weather.daily, 
+                              isDay: _isDay,
+                              currentTemp: weather.temperature,
                             ),
 
                             const SizedBox(height: 25),
-                            
-                            // Weather Details Grid
+
+                            // 4. Weather Details Grid
                             GridView.count(
                               crossAxisCount: 2,
                               shrinkWrap: true,
                               physics: const NeverScrollableScrollPhysics(),
                               mainAxisSpacing: 15,
                               crossAxisSpacing: 15,
-                              childAspectRatio: 1.4,
+                              childAspectRatio: 1.2,
                               children: [
-                                _buildDetailCard(Icons.water_drop_outlined, "${weather.humidity}%", "Humidity"),
-                                _buildDetailCard(Icons.air_rounded, "${(weather.windSpeed * 3.6).toStringAsFixed(1)} km/h", "Wind"),
-                                _buildDetailCard(Icons.compress, "${weather.pressure} hPa", "Pressure"),
-                                _buildDetailCard(Icons.visibility_outlined, "${(weather.visibility / 1000).toStringAsFixed(1)} km", "Visibility"),
+                                WeatherDetailCard(
+                                  icon: Icons.water_drop_outlined,
+                                  value: "${weather.humidity}%",
+                                  label: "Humidity",
+                                  isDay: _isDay,
+                                  animatedGraphic: AnimatedBuilder(
+                                    animation: _humidityController,
+                                    builder: (context, child) => CustomPaint(
+                                      painter: HumidityPainter(
+                                        animationValue: _humidityController.value,
+                                        humidity: weather.humidity.toDouble(),
+                                        isDay: _isDay,
+                                      ),
+                                      size: const Size(40, 40),
+                                    ),
+                                  ),
+                                ),
+                                WeatherDetailCard(
+                                  icon: Icons.air_rounded,
+                                  value: "${(weather.windSpeed * 3.6).toStringAsFixed(1)} km/h",
+                                  label: "Wind",
+                                  isDay: _isDay,
+                                  animatedGraphic: AnimatedBuilder(
+                                    animation: _windFanController,
+                                    builder: (context, child) => CustomPaint(
+                                      painter: WindFanPainter(
+                                        animationValue: _windFanController.value,
+                                        isDay: _isDay,
+                                      ),
+                                      size: const Size(40, 40),
+                                    ),
+                                  ),
+                                ),
+                                WeatherDetailCard(
+                                  icon: Icons.compress,
+                                  value: "${weather.pressure} hPa",
+                                  label: "Pressure",
+                                  isDay: _isDay,
+                                  animatedGraphic: AnimatedBuilder(
+                                    animation: _pressureController,
+                                    builder: (context, child) => CustomPaint(
+                                      painter: PressurePainter(
+                                        animationValue: _pressureController.value,
+                                        isDay: _isDay,
+                                      ),
+                                      size: const Size(40, 40),
+                                    ),
+                                  ),
+                                ),
+                                WeatherDetailCard(
+                                  icon: Icons.visibility_outlined,
+                                  value: "${(weather.visibility / 1000).toStringAsFixed(1)} km",
+                                  label: "Visibility",
+                                  isDay: _isDay,
+                                  animatedGraphic: AnimatedBuilder(
+                                    animation: _visibilityController,
+                                    builder: (context, child) => CustomPaint(
+                                      painter: VisibilityPainter(
+                                        animationValue: _visibilityController.value,
+                                        visibility: weather.visibility,
+                                        isDay: _isDay,
+                                      ),
+                                      size: const Size(40, 40),
+                                    ),
+                                  ),
+                                ),
                               ],
                             ),
-                            
+
                             const SizedBox(height: 20),
-                            
-                            _buildWideCard(Icons.update, "Updated at $_lastUpdated", "Swipe down to refresh"),
-                            
+
+                            WeatherWideCard(icon: Icons.update, title: "Updated at $_lastUpdated", subtitle: "Swipe down to refresh", isDay: _isDay),
+
                             const SizedBox(height: 140),
                           ],
                         ),
@@ -441,131 +587,10 @@ class _HomeState extends State<Home> with TickerProviderStateMixin {
     int now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
     int sunrise = weather.sunrise.millisecondsSinceEpoch ~/ 1000;
     int sunset = weather.sunset.millisecondsSinceEpoch ~/ 1000;
-    
+
     if (now < sunrise) return 0.0;
     if (now > sunset) return 1.0;
     return ((now - sunrise) / (sunset - sunrise)).clamp(0.0, 1.0);
-  }
-
-  Widget _buildCelestialCard({
-    required String title,
-    required String rise,
-    required String set,
-    required bool isSun,
-    required Color color,
-    required double progress,
-  }) {
-    return AnimatedContainer(
-      duration: const Duration(seconds: 1),
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: (_isDay ? Colors.white : Colors.black).withOpacity(0.15),
-        borderRadius: BorderRadius.circular(25),
-        border: Border.all(color: Colors.white.withOpacity(0.2), width: 1.5),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(title, style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: _isDay ? Colors.black87 : Colors.white)),
-              Icon(isSun ? Icons.wb_sunny : Icons.nightlight_round, color: color, size: 20),
-            ],
-          ),
-          const SizedBox(height: 30),
-          SizedBox(
-            height: 60,
-            width: double.infinity,
-            child: CustomPaint(
-              painter: CelestialPathPainter(
-                progress: progress,
-                color: color,
-                isSun: isSun,
-              ),
-            ),
-          ),
-          const SizedBox(height: 15),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text("Rise", style: TextStyle(color: _isDay ? Colors.black54 : Colors.white60, fontSize: 11)),
-                  Text(rise, style: TextStyle(color: _isDay ? Colors.black87 : Colors.white, fontWeight: FontWeight.bold)),
-                ],
-              ),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  Text("Set", style: TextStyle(color: _isDay ? Colors.black54 : Colors.white60, fontSize: 11)),
-                  Text(set, style: TextStyle(color: _isDay ? Colors.black87 : Colors.white, fontWeight: FontWeight.bold)),
-                ],
-              ),
-            ],
-          )
-        ],
-      ),
-    );
-  }
-
-  Widget _buildDetailCard(IconData icon, String value, String label) {
-    return AnimatedContainer(
-      duration: const Duration(seconds: 1),
-      decoration: BoxDecoration(
-        color: (_isDay ? Colors.white : Colors.black).withOpacity(0.15),
-        borderRadius: BorderRadius.circular(25),
-        border: Border.all(color: Colors.white.withOpacity(0.2), width: 1.5),
-      ),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Icon(icon, color: _isDay ? Colors.black87 : Colors.white, size: 28),
-          const SizedBox(height: 8),
-          Text(
-            value,
-            style: TextStyle(
-              fontSize: 18,
-              fontWeight: FontWeight.bold,
-              color: _isDay ? Colors.black87 : Colors.white,
-            ),
-          ),
-          Text(
-            label,
-            style: TextStyle(
-              fontSize: 12,
-              color: _isDay ? Colors.black54 : Colors.white70,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildWideCard(IconData icon, String title, String subtitle) {
-    return AnimatedContainer(
-      duration: const Duration(seconds: 1),
-      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 20),
-      decoration: BoxDecoration(
-        color: (_isDay ? Colors.white : Colors.black).withOpacity(0.15),
-        borderRadius: BorderRadius.circular(25),
-        border: Border.all(color: Colors.white.withOpacity(0.2), width: 1.5),
-      ),
-      child: Row(
-        children: [
-          Icon(icon, color: _isDay ? Colors.black87 : Colors.white, size: 30),
-          const SizedBox(width: 20),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(title, style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: _isDay ? Colors.black87 : Colors.white)),
-              Text(subtitle, style: TextStyle(fontSize: 14, color: _isDay ? Colors.black54 : Colors.white70)),
-            ],
-          ),
-        ],
-      ),
-    );
   }
 
   List<Color> _getSkyColors() {
@@ -586,280 +611,24 @@ class _HomeState extends State<Home> with TickerProviderStateMixin {
     return _isDay ? Colors.orange.shade800 : Colors.blue.shade200;
   }
 
+  IconData _getIconForCondition(String condition) {
+    switch (condition.toLowerCase()) {
+      case 'clouds': return Icons.cloud_outlined;
+      case 'rain': return Icons.umbrella_outlined;
+      case 'thunderstorm': return Icons.thunderstorm_outlined;
+      case 'snow': return Icons.ac_unit_outlined;
+      case 'clear': return Icons.wb_sunny_outlined;
+      default: return Icons.wb_sunny_outlined;
+    }
+  }
+
   List<Widget> _buildStars(Size size) {
     return _stars.map((star) {
       return Positioned(
         left: star.dx * size.width,
         top: star.dy * size.height * 0.5,
-        child: _FlickeringStar(),
+        child: const FlickeringStar(),
       );
     }).toList();
   }
-
-  Widget _buildCloud({required double top, required double size, required double opacity}) {
-    return AnimatedBuilder(
-      animation: _cloudController,
-      builder: (context, child) {
-        double screenWidth = MediaQuery.of(context).size.width;
-        double xPos = (screenWidth + size * 2) * _cloudController.value - size;
-        return Positioned(
-          top: top,
-          left: xPos,
-          child: Opacity(
-            opacity: opacity,
-            child: Icon(
-              Icons.cloud_rounded, 
-              size: size, 
-              color: _isRainy ? Colors.grey.shade400 : Colors.white,
-            ),
-          ),
-        );
-      },
-    );
-  }
-}
-
-class CelestialPathPainter extends CustomPainter {
-  final double progress;
-  final Color color;
-  final bool isSun;
-
-  CelestialPathPainter({required this.progress, required this.color, required this.isSun});
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..color = color.withOpacity(0.3)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 2;
-
-    final path = Path();
-    path.moveTo(0, size.height);
-    path.quadraticBezierTo(size.width / 2, -size.height * 0.8, size.width, size.height);
-
-    for (PathMetric metric in path.computeMetrics()) {
-      double distance = 0.0;
-      bool draw = true;
-      while (distance < metric.length) {
-        double length = 5.0;
-        if (draw) {
-          canvas.drawPath(metric.extractPath(distance, distance + length), paint);
-        }
-        distance += length + 5.0;
-        draw = !draw;
-      }
-    }
-
-    double t = progress.clamp(0.0, 1.0);
-    double x = math.pow(1 - t, 2) * 0 + 2 * (1 - t) * t * (size.width / 2) + math.pow(t, 2) * size.width;
-    double y = math.pow(1 - t, 2) * size.height + 2 * (1 - t) * t * (-size.height * 0.8) + math.pow(t, 2) * size.height;
-
-    final celestialPainter = RealisticCelestialPainter(isSun: isSun, glowIntensity: 0.8);
-    canvas.save();
-    canvas.translate(x - 15, y - 15);
-    celestialPainter.paint(canvas, const Size(30, 30));
-    canvas.restore();
-  }
-
-  @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => true;
-}
-
-class RealisticCelestialPainter extends CustomPainter {
-  final bool isSun;
-  final double glowIntensity;
-
-  RealisticCelestialPainter({required this.isSun, required this.glowIntensity});
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final center = Offset(size.width / 2, size.height / 2);
-    final radius = math.min(size.width, size.height) / 2;
-
-    if (isSun) {
-      _drawSun(canvas, center, radius);
-    } else {
-      _drawMoon(canvas, center, radius);
-    }
-  }
-
-  void _drawSun(Canvas canvas, Offset center, double radius) {
-    canvas.drawCircle(
-      center,
-      radius * 3.5 * glowIntensity,
-      Paint()
-        ..color = Colors.orange.withOpacity(0.08 * glowIntensity)
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 20.0),
-    );
-
-    final sunPaint = Paint()
-      ..shader = RadialGradient(
-        colors: [
-          Colors.white,
-          Colors.yellow.shade100,
-          Colors.yellow.shade400,
-          Colors.orange.shade700,
-        ],
-        stops: const [0.0, 0.2, 0.6, 1.0],
-      ).createShader(Rect.fromCircle(center: center, radius: radius));
-
-    canvas.drawCircle(center, radius, sunPaint);
-  }
-
-  void _drawMoon(Canvas canvas, Offset center, double radius) {
-    canvas.drawCircle(
-      center,
-      radius * 2.5 * glowIntensity,
-      Paint()
-        ..color = Colors.blue.shade100.withOpacity(0.15 * glowIntensity)
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 15.0),
-    );
-
-    final moonPaint = Paint()
-      ..shader = RadialGradient(
-        colors: [
-          Colors.grey.shade50,
-          Colors.grey.shade400,
-          Colors.grey.shade800,
-        ],
-        center: const Alignment(-0.4, -0.4),
-        radius: 0.9,
-      ).createShader(Rect.fromCircle(center: center, radius: radius));
-
-    canvas.drawCircle(center, radius, moonPaint);
-  }
-
-  @override
-  bool shouldRepaint(covariant RealisticCelestialPainter oldDelegate) => oldDelegate.isSun != isSun;
-}
-
-class _FlickeringStar extends StatefulWidget {
-  @override
-  State<_FlickeringStar> createState() => _FlickeringStarState();
-}
-
-class _FlickeringStarState extends State<_FlickeringStar> with SingleTickerProviderStateMixin {
-  late AnimationController _controller;
-  late Animation<double> _opacity;
-
-  @override
-  void initState() {
-    super.initState();
-    _controller = AnimationController(
-      vsync: this,
-      duration: Duration(milliseconds: 1000 + math.Random().nextInt(2000)),
-    )..repeat(reverse: true);
-    _opacity = Tween<double>(begin: 0.1, end: 1.0).animate(_controller);
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return FadeTransition(
-      opacity: _opacity,
-      child: Container(
-        width: 2,
-        height: 2,
-        decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle),
-      ),
-    );
-  }
-}
-
-class _WindParticle {
-  late double y, length, speed, opacity;
-  _WindParticle() {
-    final random = math.Random();
-    y = random.nextDouble() * 700 + 50; 
-    length = random.nextDouble() * 100 + 50; 
-    speed = random.nextDouble() * 1.5 + 0.8; 
-    opacity = random.nextDouble() * 0.1 + 0.05; 
-  }
-}
-
-class _RainParticle {
-  late double x, y, length, speed;
-  _RainParticle() {
-    final random = math.Random();
-    x = random.nextDouble();
-    y = random.nextDouble();
-    length = random.nextDouble() * 25 + 10;
-    speed = random.nextDouble() * 0.5 + 0.5;
-  }
-}
-
-class RainPainter extends CustomPainter {
-  final double progress;
-  final List<_RainParticle> particles;
-  final bool isThunderstorm;
-
-  RainPainter({required this.progress, required this.particles, required this.isThunderstorm});
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..color = Colors.white.withOpacity(isThunderstorm ? 0.6 : 0.4)
-      ..strokeWidth = isThunderstorm ? 1.5 : 1.0
-      ..strokeCap = StrokeCap.round;
-
-    for (var p in particles) {
-      double x = p.x * size.width;
-      double y = ((p.y + progress * p.speed) % 1.0) * size.height;
-      canvas.drawLine(Offset(x, y), Offset(x - (isThunderstorm ? 4 : 2), y + p.length), paint);
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant RainPainter oldDelegate) => true;
-}
-
-class WindParticlePainter extends CustomPainter {
-  final double progress;
-  final List<_WindParticle> particles;
-  final bool isDay;
-
-  WindParticlePainter({required this.progress, required this.particles, required this.isDay});
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final paint = Paint()..style = PaintingStyle.stroke..strokeWidth = 1.2;
-    for (var particle in particles) {
-      double x = ((progress * particle.speed * size.width * 1.3) % (size.width + particle.length)) - particle.length;
-      paint.color = (isDay ? Colors.white : Colors.blue.shade100).withOpacity(particle.opacity);
-      canvas.drawLine(Offset(x, particle.y), Offset(x + particle.length, particle.y), paint);
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant WindParticlePainter oldDelegate) => true;
-}
-
-class GrassPainter extends CustomPainter {
-  final double windValue;
-  final bool isDay, isRainy;
-
-  GrassPainter({required this.windValue, required this.isDay, required this.isRainy});
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final paint = Paint()..style = PaintingStyle.stroke..strokeCap = StrokeCap.round;
-    final random = math.Random(777);
-
-    for (int i = 0; i < 150; i++) {
-      double x = random.nextDouble() * size.width;
-      double h = 15 + random.nextDouble() * 25;
-      paint.color = isDay ? Color.lerp(Colors.green.shade900, Colors.green.shade300, random.nextDouble())! : Color.lerp(const Color(0xFF0A1F11), const Color(0xFF1B3022), random.nextDouble())!;
-      if (isRainy) paint.color = Color.lerp(paint.color, Colors.blueGrey.shade900, 0.4)!;
-      double totalSway = math.sin(windValue * math.pi * 2 + random.nextDouble() * 2 * math.pi) * 15;
-      canvas.drawPath(Path()..moveTo(x, size.height)..quadraticBezierTo(x + totalSway * 0.5, size.height - h * 0.5, x + totalSway, size.height - h), paint);
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant GrassPainter oldDelegate) => true;
 }

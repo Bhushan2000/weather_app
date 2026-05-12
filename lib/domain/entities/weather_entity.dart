@@ -14,6 +14,8 @@ class WeatherEntity extends Equatable {
   final int weatherId;
   final double tempMax;
   final double tempMin;
+  final List<HourlyForecast> hourly;
+  final List<DailyForecast> daily;
 
   const WeatherEntity({
     required this.cityName,
@@ -29,6 +31,8 @@ class WeatherEntity extends Equatable {
     required this.weatherId,
     required this.tempMax,
     required this.tempMin,
+    this.hourly = const [],
+    this.daily = const [],
   });
 
   @override
@@ -46,5 +50,30 @@ class WeatherEntity extends Equatable {
         weatherId,
         tempMax,
         tempMin,
+        hourly,
+        daily,
       ];
+}
+
+class HourlyForecast extends Equatable {
+  final DateTime time;
+  final double temp;
+  final String condition;
+
+  const HourlyForecast({required this.time, required this.temp, required this.condition});
+
+  @override
+  List<Object?> get props => [time, temp, condition];
+}
+
+class DailyForecast extends Equatable {
+  final String day;
+  final double maxTemp;
+  final double minTemp;
+  final String condition;
+
+  const DailyForecast({required this.day, required this.maxTemp, required this.minTemp, required this.condition});
+
+  @override
+  List<Object?> get props => [day, maxTemp, minTemp, condition];
 }

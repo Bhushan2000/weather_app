@@ -15,51 +15,78 @@ class WeatherModel extends WeatherEntity {
     required super.weatherId,
     required super.tempMax,
     required super.tempMin,
+    super.hourly,
+    super.daily,
   });
 
   factory WeatherModel.fromJson(Map<String, dynamic> json) {
-    return WeatherModel(
-      cityName: json['name'],
-      temperature: (json['main']['temp'] as num).toDouble(),
-      condition: json['weather'][0]['main'],
-      description: json['weather'][0]['description'],
-      humidity: json['main']['humidity'],
-      windSpeed: (json['wind']['speed'] as num).toDouble(),
-      pressure: json['main']['pressure'],
-      visibility: (json['visibility'] as num).toDouble(),
-      sunrise: DateTime.fromMillisecondsSinceEpoch(json['sys']['sunrise'] * 1000),
-      sunset: DateTime.fromMillisecondsSinceEpoch(json['sys']['sunset'] * 1000),
-      weatherId: json['weather'][0]['id'],
-      tempMax: (json['main']['temp_max'] as num).toDouble(),
-      tempMin: (json['main']['temp_min'] as num).toDouble(),
-    );
-  }
+    final current = json['current'];
+    final hourly = json['hourly'];
+    final daily = json['daily'];
 
-  Map<String, dynamic> toJson() {
-    return {
-      'name': cityName,
-      'main': {
-        'temp': temperature,
-        'humidity': humidity,
-        'pressure': pressure,
-        'temp_max': tempMax,
-        'temp_min': tempMin,
-      },
-      'weather': [
-        {
-          'main': condition,
-          'description': description,
-          'id': weatherId,
-        }
-      ],
-      'wind': {
-        'speed': windSpeed,
-      },
-      'visibility': visibility,
-      'sys': {
-        'sunrise': sunrise.millisecondsSinceEpoch ~/ 1000,
-        'sunset': sunset.millisecondsSinceEpoch ~/ 1000,
-      },
-    };
+    // Map Open-Meteo WMO weather codes to standard condition strings
+    String mapWmoToCondition(int code) {
+      if (code == 0) return 'Clear';
+      if (code >= 1 && code <= 3) return 'Clouds';
+      if (code >= 45 && code <= 48) return 'Clouds'; // Fog
+      if (code >= 51 && code <= 67) return 'Rain';
+      if (code >= 71 && code <= 77) return 'Snow';
+      if (code >= 80 && code <= 82) return 'Rain';
+      if (code >= 85 && code <= 86) return 'Snow';
+      if (code >= 95 && code <= 99) return 'Thunderstorm';
+      return 'Clear';
+    }
+
+    final hourlyData = <HourlyForecast>[];
+    if (hourly != null) {
+      final times = hourly['time'] as List;
+      final temps = hourly['temperature_2m'] as List;
+      final codes = hourly['weather_code'] as List;
+      for (int i = 0; i < times.length; i++) {
+        if (i >= 24) break; // Limit to next 24 hours
+        hourlyData.add(HourlyForecast(
+          time: DateTime.parse(times[i]),
+          temp: (temps[i] as num).toDouble(),
+          condition: mapWmoToCondition(codes[i]),
+        ));
+      }
+    }
+
+    final days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+    final dailyData = <DailyForecast>[];
+    if (daily != null) {
+      final times = daily['time'] as List;
+      final maxTemps = daily['temperature_2m_max'] as List;
+      final minTemps = daily['temperature_2m_min'] as List;
+      final codes = daily['weather_code'] as List;
+      for (int i = 0; i < times.length; i++) {
+        final date = DateTime.parse(times[i]);
+        dailyData.add(DailyForecast(
+          day: days[date.weekday - 1],
+          maxTemp: (maxTemps[i] as num).toDouble(),
+          minTemp: (minTemps[i] as num).toDouble(),
+          condition: mapWmoToCondition(codes[i]),
+        ));
+      }
+    }
+
+    return WeatherModel(
+      // Format timezone string (e.g., "Asia/Kolkata" -> "Kolkata")
+      cityName: (json['timezone'] as String?)?.split('/').last.replaceAll('_', ' ') ?? 'My Location',
+      temperature: (current['temperature_2m'] as num).toDouble(),
+      condition: mapWmoToCondition(current['weather_code']),
+      description: mapWmoToCondition(current['weather_code']),
+      humidity: (current['relative_humidity_2m'] as num).toInt(),
+      windSpeed: (current['wind_speed_10m'] as num).toDouble() / 3.6,
+      pressure: (current['pressure_msl'] as num).toInt(),
+      visibility: (current['visibility'] as num).toDouble(),
+      sunrise: DateTime.parse(daily['sunrise'][0]),
+      sunset: DateTime.parse(daily['sunset'][0]),
+      weatherId: current['weather_code'],
+      tempMax: (daily['temperature_2m_max'][0] as num).toDouble(),
+      tempMin: (daily['temperature_2m_min'][0] as num).toDouble(),
+      hourly: hourlyData,
+      daily: dailyData,
+    );
   }
 }
